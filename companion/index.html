@@ -61,6 +61,9 @@ details.more > summary { cursor: pointer; padding: 10px 0; color: var(--mut); }
 .add-row select { flex: 1; min-width: 0; }
 .chips button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .times { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; }   /* From and To each on a line: two time boxes do not fit 390 px */
+.free-period { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+.free-period:first-child { border-top: 0; padding-top: 0; }
+.free-period input[type=time] { -webkit-appearance: none; appearance: none; display: block; box-sizing: border-box; min-width: 0; width: 100%; max-width: 100%; }
 .volstep { display: grid; grid-template-columns: minmax(0, 1fr) 4.6em auto; gap: 6px; align-items: center; margin: 10px 0 14px; }
 /* iOS Safari sizes a time box by its text and ignores width unless the native look is off: it ran under the limit (2026-12-07). */
 .volstep input[type=time] { -webkit-appearance: none; appearance: none; display: block; box-sizing: border-box; }
@@ -280,12 +283,8 @@ button.week-row { width: 100%; min-height: 0; background: none; border: 0; borde
     <div class="row"><span>Free time<br><span class="sub" id="free-sub"></span></span>
       <button class="switch" id="window_on" role="switch" aria-checked="false" aria-label="Free time on"></button></div>
     <div class="row" id="skip-row"><span id="skip-text"></span><button id="skip"></button></div>
-    <div class="times"><label for="window_start">From</label><input type="time" id="window_start" step="900">
-      <label for="window_end">To</label><input type="time" id="window_end" step="900"></div>
-    <div class="row"><span>Other hours on Saturday and Sunday</span>
-      <button class="switch" id="we-free" role="switch" aria-checked="false" aria-label="Weekend free time hours"></button></div>
-    <div class="times" id="we-free-times"><label for="window_we_start">From</label><input type="time" id="window_we_start" step="900">
-      <label for="window_we_end">To</label><input type="time" id="window_we_end" step="900"></div>
+    <div id="window-periods"></div>
+    <button id="window-add">Add another free-time period</button>
   </section>
 
   <section data-tab="rules" aria-labelledby="h-apps">
@@ -494,7 +493,22 @@ for (const b of document.querySelectorAll("nav button")) b.onclick = () => showT
 
 // The occurrence under way or next, as the TV works it out: weekend hours by the day it starts --------------------
 const WEEKEND_DAYS = [6, 0], WEEKEND_NIGHTS = [5, 6];   // Date.getDay(): free time Sat, Sun; bedtime Fri, Sat nights
-function nextStart(s) { return nextStartOf(s.window_start, s.window_end, s.window_weekend, WEEKEND_DAYS); }
+function windowPeriods(s) {
+  return Array.isArray(s.window_periods) && s.window_periods.length ? s.window_periods
+    : [{start: s.window_start, end: s.window_end, weekend: s.window_weekend || null}];
+}
+function syncWindowLegacy(s) {
+  const first = windowPeriods(s)[0];
+  s.window_start = first.start; s.window_end = first.end; s.window_weekend = first.weekend || null;
+}
+function editWindowPeriod(s, i, edit) {
+  const periods = windowPeriods(s); edit(periods, periods[i]); s.window_periods = periods; syncWindowLegacy(s);
+}
+function nextStart(s) {
+  const dates = windowPeriods(s).filter(p => p.start !== p.end || (p.weekend && p.weekend.start !== p.weekend.end))
+    .map(p => nextStartOf(p.start, p.end, p.weekend, WEEKEND_DAYS));
+  return dates.sort()[0] || localDate(new Date());
+}
 function nextBed(s) { return nextStartOf(s.bed_start, s.bed_end, s.bed_weekend, WEEKEND_NIGHTS); }
 function nextStartOf(start, stop, alt, altDays) {
   const now = new Date(), mins = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
@@ -512,6 +526,55 @@ function weekendText(h, days) { return !h ? "" : h.start === h.end ? `, none on 
 function renderWeekend(sw, box, startId, endId, h) {
   $(sw).setAttribute("aria-checked", !!h); $(box).hidden = !h;
   if (h) { setTime(startId, h.start); setTime(endId, h.end); }
+}
+function periodText(p) {
+  if (p.start === p.end && !p.weekend) return "no hours";
+  const everyday = p.start === p.end ? "none on weekdays" : `${fmt12(p.start)} to ${fmt12(p.end)}`;
+  return p.weekend ? everyday + weekendText(p.weekend, "Sat and Sun") : everyday + ", every day";
+}
+function renderWindowPeriods(s) {
+  const periods = windowPeriods(s), box = $("window-periods");
+  if (box.children.length !== periods.length) {
+    box.replaceChildren(...periods.map((p, i) => {
+      const root = document.createElement("div"); root.className = "free-period";
+      const top = document.createElement("div"); top.className = "row";
+      const title = document.createElement("span"); title.id = `window-title-${i}`; title.className = "sub";
+      const del = document.createElement("button"); del.textContent = "Remove";
+      del.onclick = () => change(x => editWindowPeriod(x, i, (list, cur) => {
+        if (list.length === 1) list[0] = {start: "00:00", end: "00:00", weekend: null}; else list.splice(i, 1);
+      }), "Free-time period removed");
+      top.append(title, del);
+      const times = document.createElement("div"); times.className = "times";
+      for (const [part, text] of [["start", "From"], ["end", "To"]]) {
+        const label = document.createElement("label"); label.htmlFor = `window-${i}-${part}`; label.textContent = text;
+        const input = document.createElement("input"); input.type = "time"; input.step = "900"; input.id = label.htmlFor;
+        onTimeSet(input, v => change(x => editWindowPeriod(x, i, (list, cur) => cur[part] = v), "Hours saved"));
+        times.append(label, input);
+      }
+      const wr = document.createElement("div"); wr.className = "row";
+      const wl = document.createElement("span"); wl.textContent = "Other hours on Saturday and Sunday";
+      const ws = document.createElement("button"); ws.className = "switch"; ws.id = `window-weekend-${i}`;
+      ws.setAttribute("role", "switch"); ws.setAttribute("aria-label", `Weekend hours for period ${i + 1}`);
+      ws.onclick = () => change(x => editWindowPeriod(x, i, (list, cur) => {
+        cur.weekend = cur.weekend ? null : {start: cur.start, end: cur.end};
+      }), windowPeriods(doc.settings)[i].weekend ? "Same hours every day" : "Weekend hours on");
+      wr.append(wl, ws);
+      const wt = document.createElement("div"); wt.className = "times"; wt.id = `window-weekend-times-${i}`;
+      for (const [part, text] of [["start", "From"], ["end", "To"]]) {
+        const label = document.createElement("label"); label.htmlFor = `window-weekend-${i}-${part}`; label.textContent = text;
+        const input = document.createElement("input"); input.type = "time"; input.step = "900"; input.id = label.htmlFor;
+        onTimeSet(input, v => change(x => editWindowPeriod(x, i, (list, cur) => cur.weekend = {...cur.weekend, [part]: v}), "Weekend hours saved"));
+        wt.append(label, input);
+      }
+      root.append(top, times, wr, wt); return root;
+    }));
+  }
+  periods.forEach((p, i) => {
+    $(`window-title-${i}`).textContent = `Period ${i + 1}: ${periodText(p)}`;
+    setTime(`window-${i}-start`, p.start); setTime(`window-${i}-end`, p.end);
+    renderWeekend(`window-weekend-${i}`, `window-weekend-times-${i}`, `window-weekend-${i}-start`, `window-weekend-${i}-end`, p.weekend);
+  });
+  $("window-add").hidden = periods.length >= 6;
 }
 
 // Render -------------------------------------------------------------------------------------------------------
@@ -776,10 +839,9 @@ function render() {
   const s = doc.settings, tv = doc.tv;
   renderStatus(); renderSnap(); renderRemote();
   $("window_on").setAttribute("aria-checked", s.window_on);
-  $("free-sub").textContent = s.window_start === s.window_end ? "no hours set" : `${fmt12(s.window_start)} to ${fmt12(s.window_end)}, ` +
-    (s.window_weekend ? "weekdays" + weekendText(s.window_weekend, "Sat and Sun") : "every day");
-  renderWeekend("we-free", "we-free-times", "window_we_start", "window_we_end", s.window_weekend);
-  setTime("window_start", s.window_start); setTime("window_end", s.window_end);
+  $("free-sub").textContent = windowPeriods(s).every(p => p.start === p.end && (!p.weekend || p.weekend.start === p.weekend.end))
+    ? "no hours set" : windowPeriods(s).map(periodText).join(" · ");
+  renderWindowPeriods(s);
   const today = localDate(new Date()), skipping = s.window_skip && s.window_skip >= today;
   $("skip-row").hidden = !s.window_on;
   $("skip-text").textContent = skipping ? `Skipping ${day(s.window_skip)}` : `Next: ${day(nextStart(s))}`;
@@ -1131,7 +1193,11 @@ $("rules-load").onchange = async e => {
   try { file = JSON.parse(await f.text()); } catch (_) { return toast("That file isn't a rules backup"); }
   if (!file || file.kind !== RULES_KIND || typeof file.settings !== "object") return toast("That file isn't a rules backup");
   if (!confirm("Replace the TV's rules with the ones saved " + (file.saved ? day(file.saved.slice(0, 10)) : "in the file") + "?")) return;
-  change(s => { for (const [k, v] of Object.entries(file.settings)) if (!MOMENT.includes(k) && k in s) s[k] = v; }, "Rules loaded");
+  change(s => {
+    // A backup from before multiple periods carries only the original pair; let the server derive its one-period list.
+    if (!("window_periods" in file.settings) && ("window_start" in file.settings || "window_end" in file.settings)) s.window_periods = null;
+    for (const [k, v] of Object.entries(file.settings)) if (!MOMENT.includes(k) && k in s) s[k] = v;
+  }, "Rules loaded");
 };
 
 async function answer(a, minutes) {
@@ -1235,6 +1301,12 @@ $("ask-allow").onclick = () => answer("allow");
 for (const b of document.querySelectorAll("[data-allow]")) b.onclick = () => answer("allow", Number(b.dataset.allow));
 $("ask-deny").onclick = () => answer("deny");
 $("window_on").onclick = () => change(s => s.window_on = !s.window_on, doc.settings.window_on ? "Free time off" : "Free time on");
+$("window-add").onclick = () => change(s => {
+  const periods = windowPeriods(s);
+  if (periods.length === 1 && periods[0].start === periods[0].end && !periods[0].weekend) periods[0] = {start: "15:00", end: "18:00", weekend: null};
+  else periods.push({start: "18:00", end: "20:00", weekend: null});
+  s.window_periods = periods; syncWindowLegacy(s);
+}, "Free-time period added");
 $("skip").onclick = () => {
   const today = localDate(new Date()), s = doc.settings;
   if (s.window_skip && s.window_skip >= today) change(x => x.window_skip = null, "Skip undone");
@@ -1311,17 +1383,12 @@ $("bed-skip").onclick = () => {
   else { const d = nextBed(R(s)); change(x => x.bed_skip = d, "No bedtime " + day(d)); }
 };
 for (const id of ["bed_start", "bed_end"]) onTimeSet($(id), v => change(s => R(s)[id] = v, "Bedtime saved" + forWhom()));
-for (const id of ["window_start", "window_end"]) onTimeSet($(id), v => change(s => s[id] = v, "Hours saved"));
 // Weekend hours start as a copy of the everyday ones; switching off goes back to the same hours every day.
-$("we-free").onclick = () => change(s => s.window_weekend = s.window_weekend ? null : {start: s.window_start, end: s.window_end},
-  doc.settings.window_weekend ? "Same hours every day" : "Weekend hours on");
 $("we-bed").onclick = () => change(s => { const b = R(s); b.bed_weekend = b.bed_weekend ? null : {start: b.bed_start, end: b.bed_end}; },
   (R(doc.settings).bed_weekend ? "Same bedtime every night" : "Weekend bedtime on") + forWhom());
-for (const [id, key, part] of [["window_we_start", "window_weekend", "start"], ["window_we_end", "window_weekend", "end"],
-                               ["bed_we_start", "bed_weekend", "start"], ["bed_we_end", "bed_weekend", "end"]]) {
-  // Bedtime's weekend hours are the profile's; free time's are everyone's.
-  onTimeSet($(id), v => change(s => { const o = key === "bed_weekend" ? R(s) : s; o[key] = {...o[key], [part]: v}; },
-    "Weekend hours saved" + (key === "bed_weekend" ? forWhom() : "")));
+for (const [id, key, part] of [["bed_we_start", "bed_weekend", "start"], ["bed_we_end", "bed_weekend", "end"]]) {
+  onTimeSet($(id), v => change(s => { const o = R(s); o[key] = {...o[key], [part]: v}; },
+    "Weekend hours saved" + forWhom()));
 }
 $("look").onchange = e => change(s => s.look = e.target.value, "Theme: " + label(e.target.value));
 $("relock_minutes").onchange = e => change(s => s.relock_minutes = Number(e.target.value), "Relock: " + e.target.value + " min");

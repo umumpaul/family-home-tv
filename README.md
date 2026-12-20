@@ -1,4 +1,4 @@
-> **Family Home TV** is a fork of CleanYourTV with a parent PIN, free-time hours, input tiles and an optional
+> **Family Home TV** is a fork of CleanYourTV with a parent PIN, free-time periods, input tiles and an optional
 > parent page for a phone. Start at [family/README.md](family/README.md). The rest of this page is upstream's README:
 > the debloat tools and the launcher work here as they do there.
 

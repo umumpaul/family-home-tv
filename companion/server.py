@@ -98,8 +98,9 @@ INPUT_ID = re.compile(r"^[A-Za-z0-9_.-]{1,60}$")      # the last part of a TV in
 DEFAULTS = {
     "window_on": True,
     "window_skip": None,          # YYYY-MM-DD, the start date of the one free time skipped
-    "window_start": "00:00",       # start equal to end: no hours set yet
+    "window_start": "00:00",       # start equal to end: no hours set yet; mirrors the first period for older launchers
     "window_end": "00:00",
+    "window_periods": None,        # [{"start", "end", "weekend": {"start", "end"} or null}]; null derives the old fields
     "relock_minutes": 30,
     "access": {},                 # package -> pin | free | open; a package not listed keeps the TV's own value
     "look": None,                 # a built-in theme name
@@ -363,6 +364,16 @@ def in_window(start, end, on, skip, now_local, alt=None, alt_days=()):
     if occ is None and a != b and a > b and t < b:
         occ = y
     return occ is not None and occ.isoformat() != skip
+
+
+def in_free_window(s, now_local):
+    """Whether any configured free-time period contains now; old documents use their original single window."""
+    periods = s.get("window_periods")
+    if periods is None:
+        periods = [{"start": s.get("window_start", "00:00"), "end": s.get("window_end", "00:00"),
+                    "weekend": s.get("window_weekend")}]
+    return any(in_window(p["start"], p["end"], s.get("window_on", True), s.get("window_skip"), now_local,
+                         p.get("weekend"), WEEKEND_DAYS) for p in periods)
 
 
 HA_ACTIONS = ("lock", "unlock", "free_time", "end_free_time", "message")
@@ -668,6 +679,24 @@ def _pair(h, where):
 
 
 VOLUME_STEPS_MAX = 6
+WINDOW_PERIODS_MAX = 6
+
+
+def _window_periods(periods, start, end, weekend):
+    """One to six free-time periods. None means an old document: derive its one period from the original fields."""
+    if periods is None:
+        periods = [{"start": start, "end": end, "weekend": weekend}]
+    if not isinstance(periods, list) or not 1 <= len(periods) <= WINDOW_PERIODS_MAX:
+        raise ValueError(f"window_periods must contain 1 to {WINDOW_PERIODS_MAX} periods")
+    out = []
+    for i, p in enumerate(periods):
+        where = f"window_periods[{i}]"
+        if not isinstance(p, dict):
+            raise ValueError(f"{where} must be an object")
+        out.append({"start": _hhmm(p.get("start"), where + ".start"),
+                    "end": _hhmm(p.get("end"), where + ".end"),
+                    "weekend": _pair(p.get("weekend"), where + ".weekend")})
+    return out
 
 
 def _volume_steps(steps):
@@ -833,6 +862,11 @@ def validate(s):
     out["bed_skip"] = bskip
     for k in ("window_weekend", "bed_weekend"):
         out[k] = _pair(s.get(k), k)
+    periods = _window_periods(s.get("window_periods"), out["window_start"], out["window_end"], out["window_weekend"])
+    out["window_periods"] = periods
+    # Older launchers understand one window. Keep its fields pointing at the first period, never at stale hours.
+    first = periods[0]
+    out["window_start"], out["window_end"], out["window_weekend"] = first["start"], first["end"], first["weekend"]
     out["limit_extra"] = _extra(s.get("limit_extra"))
     out["profiles"] = _profiles(s.get("profiles"))
     bgs = s.get("backgrounds") or []
@@ -1049,9 +1083,7 @@ class Handler(BaseHTTPRequestHandler):
             "bedtime": in_window(bed.get("bed_start", "00:00"), bed.get("bed_end", "00:00"), s.get("bed_on", True),
                                  s.get("bed_skip"), now_local, bed.get("bed_weekend"), WEEKEND_NIGHTS),
             "watching": kid["name"] if kid and online else None,
-            "free_time": bonus_on or in_window(s.get("window_start", "00:00"), s.get("window_end", "00:00"),
-                                               s.get("window_on", True), s.get("window_skip"), now_local,
-                                               s.get("window_weekend"), WEEKEND_DAYS),
+            "free_time": bonus_on or in_free_window(s, now_local),
             "free_time_until": bonus if bonus_on else None,
             "screen_time_today": round(sum(m for l, m in today.items() if l not in NOT_COUNTED)),
             "asking": (ask or {}).get("label") if ask and ask.get("asked") else None,
@@ -1548,6 +1580,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(401, {"error": "token"})
                 with LOCK:
                     sent = data.get("settings")
+                    if isinstance(sent, dict) and "window_periods" not in sent:
+                        # An old launcher can't edit multiple periods; its push mustn't replace them with the first.
+                        # With just one period its original fields remain authoritative, so editing there still works.
+                        periods = self.store.doc["settings"].get("window_periods")
+                        if periods and len(periods) > 1:
+                            sent = dict(sent, window_periods=periods)
                     if isinstance(sent, dict) and "volume_steps" not in sent:
                         # A launcher before 1.3.5 doesn't know the schedule; its push mustn't wipe it.
                         sent = dict(sent, volume_steps=self.store.doc["settings"].get("volume_steps") or [])

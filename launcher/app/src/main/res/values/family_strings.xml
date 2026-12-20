@@ -93,6 +93,9 @@
     <string name="family_skipping_undo">"Skipping %1$s  (undo)"</string>
     <string name="family_window_skip_next">Skip the next free time (%1$s)</string>
     <string name="family_window_sat_sun">Saturday and Sunday</string>
+    <string name="family_window_remove_period">"Period %1$d: %2$s  (remove or clear)"</string>
+    <string name="family_window_add_period">Add another free-time period (6:00 PM to 8:00 PM)</string>
+    <string name="family_window_note_periods">Each period runs every day unless it has its own weekend hours, %1$s. Warnings %2$s minutes before the end.</string>
     <string name="family_window_apps_free">Apps free in this time (%1$d)</string>
     <string name="family_window_note_every">Every day, %1$s. Warnings %2$s minutes before the end.</string>
     <string name="family_window_note_weekdays">Weekdays, and other hours on weekends, %1$s. Warnings %2$s minutes before the end.</string>

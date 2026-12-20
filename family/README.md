@@ -8,7 +8,8 @@ parents decide what opens when:
 - **A parent PIN** in front of any app or HDMI input the parent locks. It is asked for wherever the app is opened
   from: Home, a remote's app button, voice, or Recents.
 - **Free time:** chosen apps open without the PIN during set hours, with on-screen warnings before the time ends.
-  "Free time now" grants it on the spot; one day's free time can be skipped.
+  Add up to six periods a day, each with its own optional Saturday and Sunday hours. "Free time now" grants it on
+  the spot; one day's free time can be skipped.
 - **Always-open apps**, which never need the PIN, and **Lock the TV now**, which puts everything behind it.
 - **Bedtime:** every night, everything asks for the PIN until morning, the inputs too, with warnings before it
   starts. One night can be skipped.

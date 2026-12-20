@@ -10,6 +10,7 @@ import java.time.ZonedDateTime;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -178,7 +179,10 @@ final class FamilyPolicy {
     /** Apps the parent made always open: no PIN, except while the TV is locked. */
     final Set<String> openApps;
     final Set<String> freeApps;
+    /** The first free-time period, kept for callers that predate multiple periods. */
     final Window window;
+    /** Every free-time period, in the parent's order. */
+    final List<Window> windows;
     /** A free time started on the spot ("Free time now"), running until this instant; null for none. */
     final Instant bonusUntil;
     /** Lock now: everything but the system's overlays needs the PIN until the parent unlocks. */
@@ -203,6 +207,13 @@ final class FamilyPolicy {
     FamilyPolicy(Set<String> alwaysOpen, Set<String> openApps, Set<String> freeApps, Window window,
                  Instant bonusUntil, boolean locked, Window bedtime, Map<String, Integer> limits,
                  Map<String, Long> used) {
+        this(alwaysOpen, openApps, freeApps, window, bonusUntil, locked, bedtime, limits, used,
+                window == null ? Collections.emptyList() : Collections.singletonList(window));
+    }
+
+    FamilyPolicy(Set<String> alwaysOpen, Set<String> openApps, Set<String> freeApps, Window window,
+                 Instant bonusUntil, boolean locked, Window bedtime, Map<String, Integer> limits,
+                 Map<String, Long> used, List<Window> windows) {
         this.bedtime = bedtime;
         this.limits = Collections.unmodifiableMap(new HashMap<>(limits));
         this.used = Collections.unmodifiableMap(new HashMap<>(used));
@@ -210,6 +221,7 @@ final class FamilyPolicy {
         this.openApps = Collections.unmodifiableSet(new HashSet<>(openApps));
         this.freeApps = Collections.unmodifiableSet(new HashSet<>(freeApps));
         this.window = window;
+        this.windows = Collections.unmodifiableList(new java.util.ArrayList<>(windows));
         this.bonusUntil = bonusUntil;
         this.locked = locked;
     }
@@ -249,7 +261,14 @@ final class FamilyPolicy {
         String why = reason(pkg, now);
         if (why == null) return null;
         if ("bedtime".equals(why)) return new Opens(why, bedtime.endsAt(now));
-        if ("pin".equals(why) && freeApps.contains(pkg) && window != null) return new Opens(why, window.nextStartAt(now));
+        if ("pin".equals(why) && freeApps.contains(pkg)) {
+            LocalDateTime next = null;
+            for (Window w : windows) {
+                LocalDateTime at = w.nextStartAt(now);
+                if (at != null && (next == null || at.isBefore(next))) next = at;
+            }
+            return new Opens(why, next);
+        }
         return new Opens(why, null);
     }
 
@@ -275,9 +294,10 @@ final class FamilyPolicy {
         return Math.max(0, limit * 60L - (u == null ? 0 : u));
     }
 
-    /** Free time is on now: the daily window, or a free time started on the spot. */
+    /** Free time is on now: one of the daily periods, or a free time started on the spot. */
     boolean freeNow(ZonedDateTime now) {
-        return (window != null && window.contains(now)) || bonusMinutesLeft(now) > 0;
+        for (Window w : windows) if (w.contains(now)) return true;
+        return bonusMinutesLeft(now) > 0;
     }
 
     /** Minutes left in a free time started on the spot, rounded up; -1 when none is running. */
@@ -287,10 +307,21 @@ final class FamilyPolicy {
         return seconds > 0 ? (seconds + 59) / 60 : -1;
     }
 
-    /** Minutes until free time ends, whichever of the window and a spot free time ends later; -1 outside both. */
+    /** Minutes until free time ends: the latest active period or spot free time; -1 outside all of them. */
     long freeMinutesLeft(ZonedDateTime now) {
-        long w = window == null ? -1 : window.minutesLeft(now);
-        return Math.max(w, bonusMinutesLeft(now));
+        long left = bonusMinutesLeft(now);
+        for (Window w : windows) left = Math.max(left, w.minutesLeft(now));
+        return left;
+    }
+
+    /** The next period to skip: the occurrence under way or starting next, across every period. */
+    static java.time.LocalDate nextWindowStartDate(List<Window> windows, ZonedDateTime now) {
+        java.time.LocalDate next = null;
+        for (Window w : windows) {
+            java.time.LocalDate d = w.nextStartDate(now);
+            if (d != null && (next == null || d.isBefore(next))) next = d;
+        }
+        return next;
     }
 
     /** True when the package opens freely only because of free time, so it locks when free time ends. */

@@ -473,8 +473,8 @@ public class FamilyParentActivity extends Activity {
     }
 
     private void renderWindow() {
-        LocalTime start = store.windowStart(), end = store.windowEnd();
-        if (start.equals(end)) {
+        List<FamilyStore.WindowHours> periods = store.windowPeriods();
+        if (!hasWindowHours(periods)) {
             // No hours yet (the neutral build's default). The heading said "off" over a row saying ON.
             heading.setText(getString(R.string.family_window_no_hours));
             row(getString(R.string.family_window_set_default), () -> {
@@ -491,7 +491,8 @@ public class FamilyParentActivity extends Activity {
             render();
         });
         if (on) {
-            java.time.LocalDate skip = store.windowSkip(), next = store.window().nextStartDate(ZonedDateTime.now());
+            java.time.LocalDate skip = store.windowSkip();
+            java.time.LocalDate next = FamilyPolicy.nextWindowStartDate(store.windows(), ZonedDateTime.now());
             if (skip != null && !skip.isBefore(java.time.LocalDate.now(store.zone()))) {
                 row(getString(R.string.family_skipping_undo, DAY.format(skip)), () -> {
                     store.setWindowSkip(null);
@@ -504,11 +505,36 @@ public class FamilyParentActivity extends Activity {
                 });
             }
         }
-        timeRows("", store::windowStart, store::windowEnd, this::setWindow);
-        weekendRows(getString(R.string.family_window_sat_sun), start, end, 15, store.windowWeekendStart(), store.windowWeekendEnd(),
-                store::windowWeekendStart, store::windowWeekendEnd, store::setWindowWeekend);
+        for (int i = 0; i < periods.size(); i++) {
+            int index = i;
+            FamilyStore.WindowHours p = periods.get(i);
+            row(getString(R.string.family_window_remove_period, i + 1,
+                    rangeText(p.start, p.end, p.weekendStart, p.weekendEnd)), () -> {
+                store.removeWindowPeriod(index);
+                render();
+            });
+            timeRows("    ", () -> store.windowPeriods().get(index).start, () -> store.windowPeriods().get(index).end,
+                    (a, b) -> { store.setWindowPeriod(index, a, b); render(); });
+            weekendRows(getString(R.string.family_window_sat_sun), p.start, p.end, 15, p.weekendStart, p.weekendEnd,
+                    () -> store.windowPeriods().get(index).weekendStart, () -> store.windowPeriods().get(index).weekendEnd,
+                    (a, b) -> { store.setWindowPeriodWeekend(index, a, b); render(); });
+        }
+        if (periods.size() < FamilyStore.MAX_WINDOW_PERIODS) {
+            row(getString(R.string.family_window_add_period), () -> {
+                store.addWindowPeriod(LocalTime.of(18, 0), LocalTime.of(20, 0));
+                render();
+            });
+        }
         row(getString(R.string.family_window_apps_free, store.freeApps().size()), () -> showLocks(WINDOW));
-        note(getString(store.windowWeekendStart() == null ? R.string.family_window_note_every : R.string.family_window_note_weekdays, store.zone().getId(), android.text.TextUtils.join(", ", store.warnings())));
+        note(getString(R.string.family_window_note_periods, store.zone().getId(), android.text.TextUtils.join(", ", store.warnings())));
+    }
+
+    private static boolean hasWindowHours(List<FamilyStore.WindowHours> periods) {
+        for (FamilyStore.WindowHours p : periods) {
+            if (!p.start.equals(p.end)) return true;
+            if (p.weekendStart != null && !p.weekendStart.equals(p.weekendEnd)) return true;
+        }
+        return false;
     }
 
     /** "8:30 PM to 7:00 AM", with "(off)" or the night skipped; "off" when no hours are set. */
@@ -847,9 +873,11 @@ public class FamilyParentActivity extends Activity {
     }
 
     private String windowText() {
-        LocalTime s = store.windowStart(), e = store.windowEnd();
-        if (s.equals(e)) return getString(R.string.family_off);
-        String t = rangeText(s, e, store.windowWeekendStart(), store.windowWeekendEnd());
+        List<FamilyStore.WindowHours> periods = store.windowPeriods();
+        if (!hasWindowHours(periods)) return getString(R.string.family_off);
+        List<String> ranges = new ArrayList<>();
+        for (FamilyStore.WindowHours p : periods) ranges.add(rangeText(p.start, p.end, p.weekendStart, p.weekendEnd));
+        String t = android.text.TextUtils.join(" · ", ranges);
         if (!store.windowOn()) return getString(R.string.family_range_off, t);
         java.time.LocalDate skip = store.windowSkip();
         if (skip != null && !skip.isBefore(java.time.LocalDate.now(store.zone()))) {
