@@ -104,6 +104,38 @@
             android:visibility="gone" />
     </LinearLayout>
 
+    <!-- calendar_panel: the calendar app's Up next panel, above the dock in the race panel's slot. Up to three
+         rows of "5:00 PM · Afternoon pickup" with each calendar's colour. It rides up with the dock and fades
+         out as the cards scroll past, like the race panel. Rows are built in code (updateUpNext). -->
+    <LinearLayout
+        android:id="@+id/upNextPanel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|left"
+        android:layout_marginStart="60dp"
+        android:layout_marginTop="150dp"
+        android:orientation="vertical"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/up_next_kicker"
+            android:textColor="#B3FFFFFF"
+            android:textSize="12sp"
+            android:fontFamily="@string/font_medium"
+            android:letterSpacing="0.22" />
+
+        <LinearLayout
+            android:id="@+id/upNextRows"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical" />
+    </LinearLayout>
+
     <!-- Cinematic top shelf: darkens the edge behind the shelf and the lower half, so the text and the
          dock stay readable over the artwork. -->
     <View

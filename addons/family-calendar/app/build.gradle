@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'family.calendar'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'family.calendar'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            // Sideloaded over ADB like the launcher: signed with the debug key. Sign your own releases with your key.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests.all {
+            // The ported Ics tests read floating (zone-less) times as the TV's zone. Pin the JVM's zone to the
+            // America/Chicago they were written for, so they pass on any host (they failed on an Asia/Hong_Kong one).
+            systemProperty 'user.timezone', 'America/Chicago'
+        }
+    }
+}
+
+dependencies {
+    // Test only (never in the APK): plain JVM tests for the calendar reading and the schedule, src/test.
+    testImplementation 'junit:junit:4.13.2'
+    // Android's own org.json, which the JVM tests cannot reach through android.jar's stubs.
+    testImplementation 'org.json:json:20231013'
+}

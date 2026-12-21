@@ -158,4 +158,6 @@
     <string name="clock_format_system">System</string>
     <string name="clock_format_12">12-hour</string>
     <string name="clock_format_24">24-hour</string>
+    <!-- calendar_panel: the calendar app's Up next panel above the dock (CalendarNext). -->
+    <string name="up_next_kicker">UP NEXT</string>
 </resources>

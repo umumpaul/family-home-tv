@@ -150,3 +150,37 @@ the `game_day` key (`config.xml` or a theme); there is no card prompt for it.
    pressed on Home, right after a row ends, and on each change, and watches only while Home is on screen.
 
 The [Game Day](../addons/README.md) add-on implements this from calendar links the person adds.
+
+## The calendar's Up next panel (calendar_panel)
+
+A calendar app can hand Home its next events, which the launcher shows as an "Up next" panel above the dock: up to
+three rows, each a time or day, a title and the calendar's colour. Home only reads; the app does the fetching and
+keeps the feeds. The owner opts in by naming the app's package in the `calendar_panel` key (`config.xml` or a
+theme); there is no card prompt for it. The panel only shows while the top of the dock is selected — it rides up
+with the cards and fades out as the grid scrolls, as the race panel does.
+
+1. Name a read-only content provider in a `meta-data` on your `<application>`:
+
+   ```xml
+   <meta-data android:name="com.gathin.tvhome.calendar" android:value="family.calendar.next" />
+   <provider android:name=".NextProvider" android:authorities="family.calendar.next" android:exported="true" />
+   ```
+
+   The provider must belong to the package the owner named; the launcher ignores an authority another app holds.
+2. Answer a query on `content://<authority>/upcoming` with up to three rows:
+
+   | Column | Type | What |
+   |---|---|---|
+   | `when` | text | "5:00 PM", "Tomorrow 9:00 AM", or the day's short name ("Sat"). Rows without it are skipped. |
+   | `title` | text | The event's title. Rows without it are skipped. |
+   | `color` | integer | ARGB of the row's short bar, the calendar's colour. |
+
+   The app answers only while its own "Up next on Home" choice is on; otherwise an empty cursor, and Home shows
+   nothing. The provider is exported without a permission, so it must hold no links, accounts or other private
+   data — only what the panel shows.
+3. Call `notifyChange` on that URI when the events change. The launcher queries when Home comes back, when Home is
+   pressed on Home, on each change, and every five minutes while Home is on screen, so a fresh fetch is not needed
+   for the times to stay right.
+
+The [Family Calendar](../addons/README.md) add-on implements this: Google Calendar (or any iCal link) added from a
+phone by QR code, trimmed from [foomoon's tv-family-calendar](https://github.com/foomoon/tv-family-calendar).

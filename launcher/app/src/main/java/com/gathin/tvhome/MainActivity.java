@@ -202,6 +202,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private TextView raceKicker, raceHeadline, raceSessions;
     /** game_day: each team's next game from an add-on, rotating in the race panel; null when the key is off. */
     private GameDay gameDay;
+    /** calendar_panel: the calendar app's Up next rows above the dock; null when the key is off. */
+    private CalendarNext calendarNext;
+    private View upNextPanel;
+    private LinearLayout upNextRows;
     private View raceBar;
     private LinearLayout racePager;
     private long rotationStart;
@@ -600,6 +604,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         raceBar = findViewById(R.id.raceBar);
         racePager = findViewById(R.id.racePager);
         gameDay = GameDay.create(this, cfg.gameDay, handler, this::updatePanel);
+        upNextPanel = findViewById(R.id.upNextPanel);
+        upNextRows = findViewById(R.id.upNextRows);
+        calendarNext = CalendarNext.create(this, cfg.calendarPanel, handler, this::updateUpNext);
         // The rotation runs on the clock that never jumps: setting the TV's time must not stall or stretch a turn.
         rotationStart = SystemClock.elapsedRealtime();
         showStats = cfg.showStats;
@@ -807,6 +814,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     racePanel.setTranslationY(-shift);
                     int room = Math.max(1, racePanel.getTop() - clockBlock.getBottom());
                     racePanel.setAlpha(Math.max(0f, 1f - shift / (float) room));
+                }
+            });
+        }
+
+        // calendar_panel: the Up next panel rides up with the cards and fades out, as the race panel does.
+        if (calendarNext != null) {
+            grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
+                @Override
+                public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
+                    positionUpNext();
                 }
             });
         }
@@ -1090,6 +1107,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (openInputsIfAsked(intent)) return;
         if (intent == null || !intent.hasCategory(Intent.CATEGORY_HOME)) return;
         if (gameDay != null && !stopped) gameDay.read();
+        if (calendarNext != null && !stopped) calendarNext.read();
         grid.scrollToPosition(0);
         lastFocused = 0;
         lastFocusedKey = adapter.getItemCount() > 0 ? adapter.keyAt(0) : null;
@@ -1175,6 +1193,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         if (showStats) startStats();
         if (gameDay != null) gameDay.start();
+        if (calendarNext != null) calendarNext.start();
         sky.update();
         wallpaperPlayer.start();
         handler.postDelayed(minuteTick, MINUTE_MS);
@@ -1362,6 +1381,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         startPending = null;   // leaving Home before the network came back: the boot's app stays closed
         stopStats();
         if (gameDay != null) gameDay.stop();
+        if (calendarNext != null) calendarNext.stop();
         handler.removeCallbacks(turnTick);
         if (lamp != null) lamp.stop();
         cancelPendingFocusScroll();
@@ -1436,6 +1456,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         RemoteKeys.release(this);
         cancelHoldOk();
         if (gameDay != null) gameDay.shutdown();
+        if (calendarNext != null) calendarNext.shutdown();
         unregisterReceiver(packageReceiver);
         if (openOnStartOnWake) unregisterReceiver(wakeReceiver);
         wallpaperPlayer.close();
@@ -2899,6 +2920,67 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         showPager(turns.size(), on);
         if (turns.size() > 1 && !stopped) handler.postDelayed(turnTick, GameDay.delayToNextTurn(since, seconds));
+    }
+
+    // ---- calendar_panel (the calendar app's Up next rows) ----------------------------------------------
+
+    /** The next three events, each with its time or day and its calendar's colour, above the dock. */
+    private void updateUpNext() {
+        if (calendarNext == null) return;
+        upNextRows.removeAllViews();
+        List<CalendarNext.Row> rows = calendarNext.rows();
+        if (rows.isEmpty()) {
+            upNextPanel.setVisibility(View.GONE);
+            return;
+        }
+        for (CalendarNext.Row row : rows) {
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            line.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            View bar = new View(this);
+            GradientDrawable color = new GradientDrawable();
+            color.setCornerRadius(1.5f * density);
+            color.setColor(row.color);
+            bar.setBackground(color);
+            LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(Math.round(3 * density), Math.round(14 * density));
+            barLp.setMarginEnd(Math.round(10 * density));
+            line.addView(bar, barLp);
+            TextView when = new TextView(this);
+            when.setText(row.when);
+            when.setTextColor(0xB3FFFFFF);
+            when.setTextSize(11);
+            when.setSingleLine(true);
+            when.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            LinearLayout.LayoutParams whenLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            whenLp.setMarginEnd(Math.round(10 * density));
+            line.addView(when, whenLp);
+            TextView title = new TextView(this);
+            title.setText(row.title);
+            title.setTextColor(0xFFFFFFFF);
+            title.setTextSize(15);
+            title.setSingleLine(true);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            title.setMaxWidth(Math.round(560 * density));
+            line.addView(title);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = Math.round(4 * density);
+            upNextRows.addView(line, lp);
+        }
+        upNextPanel.setVisibility(View.VISIBLE);
+        positionUpNext();
+    }
+
+    /** Rides up with the cards and fades, stacked under the race panel when that is showing too. */
+    private void positionUpNext() {
+        if (calendarNext == null || upNextPanel.getVisibility() != View.VISIBLE) return;
+        int shift = grid.canScrollVertically(-1) ? grid.computeVerticalScrollOffset() : 0;
+        float stack = racePanel.getVisibility() == View.VISIBLE ? racePanel.getHeight() + 12 * density : 0;
+        upNextPanel.setTranslationY(stack - shift);
+        View clockBlock = findViewById(R.id.leftBlock);
+        int room = Math.max(1, upNextPanel.getTop() - clockBlock.getBottom());
+        upNextPanel.setAlpha(Math.max(0f, 1f - shift / (float) room));
     }
 
     /** One dot per turn, the one on screen bright; none for a single turn. */
