@@ -47,6 +47,38 @@ public class FamilyPolicyTest {
         assertTrue(policy("06:00", "08:00").needsPin(YOUTUBE, at("2026-12-02T07:00:00")));
     }
 
+    private static FamilyPolicy twoPeriods() {
+        FamilyPolicy.Window morning = daily("06:00", "08:00"), evening = daily("16:00", "18:00");
+        return new FamilyPolicy(Collections.singleton(HOME), Collections.emptySet(), Collections.singleton(NETFLIX),
+                morning, null, false, null, Collections.emptyMap(), Collections.emptyMap(), Arrays.asList(morning, evening));
+    }
+
+    @Test
+    public void freeAppOpensInEveryPeriod() {
+        FamilyPolicy p = twoPeriods();
+        assertFalse(p.needsPin(NETFLIX, at("2026-12-02T07:00:00")));
+        assertTrue(p.needsPin(NETFLIX, at("2026-12-02T12:00:00")));
+        assertFalse(p.needsPin(NETFLIX, at("2026-12-02T17:00:00")));
+        assertEquals(30, p.freeMinutesLeft(at("2026-12-02T17:30:00")));
+    }
+
+    @Test
+    public void nextOpeningConsidersEveryPeriod() {
+        FamilyPolicy p = twoPeriods();
+        assertEquals(java.time.LocalDateTime.parse("2026-12-02T16:00"), p.opens(NETFLIX, at("2026-12-02T09:00:00")).at);
+        assertEquals(java.time.LocalDateTime.parse("2026-12-03T06:00"), p.opens(NETFLIX, at("2026-12-02T19:00:00")).at);
+        assertEquals(java.time.LocalDate.of(2026, 12, 2), FamilyPolicy.nextWindowStartDate(p.windows, at("2026-12-02T09:00:00")));
+    }
+
+    @Test
+    public void overlappingPeriodsUseTheLaterEnd() {
+        FamilyPolicy.Window first = daily("15:00", "18:00"), second = daily("17:00", "20:00");
+        FamilyPolicy p = new FamilyPolicy(Collections.singleton(HOME), Collections.emptySet(), Collections.singleton(NETFLIX),
+                first, null, false, null, Collections.emptyMap(), Collections.emptyMap(), Arrays.asList(first, second));
+        assertEquals(150, p.freeMinutesLeft(at("2026-12-02T17:30:00")));
+        assertTrue(p.needsPin(NETFLIX, at("2026-12-02T20:00:00")));
+    }
+
     @Test
     public void alwaysOpenNeverAsks() {
         assertFalse(policy("06:00", "08:00").needsPin(HOME, at("2026-12-02T12:00:00")));

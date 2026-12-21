@@ -382,6 +382,7 @@ final class FamilyCompanion {
         s.put("window_skip", skip == null ? JSONObject.NULL : skip.toString());
         s.put("window_start", store.windowStart().toString());
         s.put("window_end", store.windowEnd().toString());
+        s.put("window_periods", windowPeriods(store));
         s.put("relock_minutes", store.relockMinutes());
         Set<String> apps = leanbackPackages(ctx);
         rulesOut(store, apps, s);
@@ -538,6 +539,17 @@ final class FamilyCompanion {
 
     private static final String[] ACCESS = {"pin", "free", "open"};
 
+    /** Every free-time period, each with its own optional weekend hours. */
+    private static JSONArray windowPeriods(FamilyStore store) throws Exception {
+        JSONArray out = new JSONArray();
+        for (FamilyStore.WindowHours p : store.windowPeriods()) {
+            JSONObject o = new JSONObject().put("start", p.start.toString()).put("end", p.end.toString());
+            o.put("weekend", hours(p.weekendStart, p.weekendEnd));
+            out.put(o);
+        }
+        return out;
+    }
+
     /** {"start", "end"} for a pair of hours, or JSON null for none. */
     private static Object hours(LocalTime start, LocalTime end) throws Exception {
         return start == null || end == null ? JSONObject.NULL
@@ -564,7 +576,19 @@ final class FamilyCompanion {
             if (s.has("window_skip")) {
                 store.setWindowSkip(s.isNull("window_skip") ? null : LocalDate.parse(s.getString("window_skip")));
             }
-            if (s.has("window_start") && s.has("window_end")) {
+            JSONArray periodList = s.optJSONArray("window_periods");
+            if (periodList != null) {
+                java.util.List<FamilyStore.WindowHours> periods = new java.util.ArrayList<>();
+                for (int i = 0; i < Math.min(periodList.length(), FamilyStore.MAX_WINDOW_PERIODS); i++) {
+                    JSONObject p = periodList.getJSONObject(i);
+                    LocalTime[] weekend = hours(p, "weekend");
+                    periods.add(new FamilyStore.WindowHours(LocalTime.parse(p.getString("start")),
+                            LocalTime.parse(p.getString("end")), weekend[0], weekend[1]));
+                }
+                if (!periods.isEmpty() && !windowPeriods(store).toString().equals(periodList.toString())) {
+                    store.setWindowPeriods(periods);
+                }
+            } else if (s.has("window_start") && s.has("window_end")) {
                 store.setWindow(LocalTime.parse(s.getString("window_start")), LocalTime.parse(s.getString("window_end")));
             }
             if (s.has("relock_minutes")) store.setRelockMinutes(s.getInt("relock_minutes"));
@@ -620,7 +644,7 @@ final class FamilyCompanion {
                 LocalDate bk = s.isNull("bed_skip") ? null : LocalDate.parse(s.getString("bed_skip"));
                 if (bk == null ? store.bedSkip() != null : !bk.equals(store.bedSkip())) store.setBedSkip(bk);
             }
-            if (s.has("window_weekend")) {
+            if (!s.has("window_periods") && s.has("window_weekend")) {
                 LocalTime[] h = hours(s, "window_weekend");
                 if (!same(h[0], store.windowWeekendStart()) || !same(h[1], store.windowWeekendEnd())) {
                     store.setWindowWeekend(h[0], h[1]);

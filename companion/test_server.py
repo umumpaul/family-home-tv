@@ -603,6 +603,68 @@ class WeekendHours(unittest.TestCase):
                 server.validate({"limit_extra": bad})
 
 
+class MultipleFreeTimePeriods(unittest.TestCase):
+    def at(self, iso):
+        return server.dt.datetime.fromisoformat(iso)
+
+    def test_old_single_window_becomes_one_period(self):
+        v = server.validate({"window_start": "06:00", "window_end": "08:00",
+                             "window_weekend": {"start": "08:00", "end": "11:00"}})
+        self.assertEqual(v["window_periods"], [{"start": "06:00", "end": "08:00",
+                                               "weekend": {"start": "08:00", "end": "11:00"}}])
+
+    def test_periods_are_checked_and_the_first_mirrors_the_old_fields(self):
+        periods = [{"start": "06:00", "end": "08:00", "weekend": None},
+                   {"start": "16:00", "end": "18:00", "weekend": {"start": "15:00", "end": "19:00"}}]
+        v = server.validate({"window_periods": periods, "window_start": "00:00", "window_end": "00:00"})
+        self.assertEqual(v["window_periods"], periods)
+        self.assertEqual((v["window_start"], v["window_end"], v["window_weekend"]), ("06:00", "08:00", None))
+        for bad in ([], {}, [{"start": "6am", "end": "08:00"}], [{"start": "06:00"}],
+                    [{"start": "06:00", "end": "08:00", "weekend": {"start": "8am", "end": "11:00"}}],
+                    [{"start": "06:00", "end": "08:00"}] * 7):
+            with self.assertRaises(ValueError):
+                server.validate({"window_periods": bad})
+
+    def test_any_period_opens_free_time_and_one_skip_covers_that_day(self):
+        s = server.validate({"window_periods": [{"start": "06:00", "end": "08:00"},
+                                                {"start": "16:00", "end": "18:00"}]})
+        self.assertTrue(server.in_free_window(s, self.at("2026-12-02T07:00")))
+        self.assertFalse(server.in_free_window(s, self.at("2026-12-02T12:00")))
+        self.assertTrue(server.in_free_window(s, self.at("2026-12-02T17:00")))
+        s["window_skip"] = "2026-12-02"
+        self.assertFalse(server.in_free_window(s, self.at("2026-12-02T07:00")))
+        self.assertFalse(server.in_free_window(s, self.at("2026-12-02T17:00")))
+        self.assertTrue(server.in_free_window(s, self.at("2026-12-03T07:00")))
+
+    def test_each_period_keeps_its_own_weekend_hours(self):
+        s = server.validate({"window_periods": [
+            {"start": "06:00", "end": "08:00", "weekend": {"start": "08:00", "end": "10:00"}},
+            {"start": "16:00", "end": "18:00", "weekend": {"start": "15:00", "end": "19:00"}}]})
+        self.assertFalse(server.in_free_window(s, self.at("2026-12-05T07:00")))   # Saturday
+        self.assertTrue(server.in_free_window(s, self.at("2026-12-05T09:00")))
+        self.assertTrue(server.in_free_window(s, self.at("2026-12-05T15:30")))
+        self.assertTrue(server.in_free_window(s, self.at("2026-12-05T18:30")))
+        self.assertFalse(server.in_free_window(s, self.at("2026-12-05T19:00")))
+
+
+class OldLauncherKeepsMultiplePeriods(Base):
+    trust = True
+
+    def test_an_old_push_cannot_collapse_the_list(self):
+        js = {"Content-Type": "application/json"}
+        doc = json.loads(self.req("GET", "/api/state").data)
+        periods = [{"start": "06:00", "end": "08:00", "weekend": None},
+                   {"start": "16:00", "end": "18:00", "weekend": None}]
+        settings = dict(doc["settings"], window_periods=periods)
+        self.assertEqual(self.req("PUT", "/api/settings", json.dumps({"rev": doc["rev"], "settings": settings}), js).status, 200)
+        old = dict(settings, window_start="07:00", window_end="09:00")
+        del old["window_periods"]
+        tv = js | {"Authorization": "Bearer tv-secret"}
+        self.assertEqual(self.req("PUT", "/tv/settings", json.dumps({"settings": old}), tv).status, 200)
+        now = json.loads(self.req("GET", "/api/state").data)["settings"]
+        self.assertEqual(now["window_periods"], periods)
+        self.assertEqual((now["window_start"], now["window_end"]), ("06:00", "08:00"))
+
 
 class AskReason(unittest.TestCase):
     def test_reason_kept_with_the_ask(self):

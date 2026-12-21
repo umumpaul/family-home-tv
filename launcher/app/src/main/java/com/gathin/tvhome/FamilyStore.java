@@ -25,7 +25,7 @@ final class FamilyStore {
     private static final String ATTEMPTS = "attempts", LOCKED_AT = "locked_at", LOCKOUTS = "lockouts";
     static final String BONUS_UNTIL = "bonus_until", LOCKED_NOW = "locked_now";
     static final String FREE_APPS = "free_apps", OPEN_APPS = "open_apps", WINDOW_START = "window_start", WINDOW_END = "window_end",
-            WINDOW_DAYS = "window_days", WINDOW_ON = "window_on", WINDOW_SKIP = "window_skip", WARNINGS = "window_warnings", RELOCK = "relock_standby_minutes",
+            WINDOW_DAYS = "window_days", WINDOW_ON = "window_on", WINDOW_SKIP = "window_skip", WINDOW_PERIODS = "window_periods", WARNINGS = "window_warnings", RELOCK = "relock_standby_minutes",
             LOCKED_INPUTS = "locked_inputs", INPUTS = "inputs", LIMITS = "daily_limits", USAGE = "usage",
             USAGE_DAY = "usage_day", BED_START = "bed_start", BED_END = "bed_end", BED_ON = "bed_on", BED_SKIP = "bed_skip",
             WINDOW_WE_START = "window_we_start", WINDOW_WE_END = "window_we_end", BED_WE_START = "bed_we_start", BED_WE_END = "bed_we_end",
@@ -37,6 +37,19 @@ final class FamilyStore {
     static final String[] PROFILE_RULES = {LIMITS, EXTRA, EXTRA_DAY, BED_START, BED_END, BED_WE_START, BED_WE_END,
             FREE_APPS, OPEN_APPS, LOCKED_INPUTS};
     static final int MAX_PROFILES = 6;
+    static final int MAX_WINDOW_PERIODS = 6;
+
+    /** One free-time period; null weekend hours mean the same hours every day. */
+    static final class WindowHours {
+        final LocalTime start, end, weekendStart, weekendEnd;
+
+        WindowHours(LocalTime start, LocalTime end, LocalTime weekendStart, LocalTime weekendEnd) {
+            this.start = start;
+            this.end = end;
+            this.weekendStart = weekendStart;
+            this.weekendEnd = weekendEnd;
+        }
+    }
 
     private final Context ctx;
     private final SharedPreferences prefs;
@@ -267,7 +280,7 @@ final class FamilyStore {
         long bonus = bonusUntil();
         return new FamilyPolicy(alwaysOpen(), openApps(), freeApps(), window(),
                 bonus > System.currentTimeMillis() ? java.time.Instant.ofEpochMilli(bonus) : null, lockedNow(),
-                bedtime(), effectiveLimits(), usedToday());
+                bedtime(), effectiveLimits(), usedToday(), windows());
     }
 
     /** Today's limits with any extra minutes a parent gave for today added on. */
@@ -498,13 +511,13 @@ final class FamilyStore {
         putPair(k(BED_WE_START), k(BED_WE_END), start, end);
     }
 
-    /** Saturday and Sunday's free time, or null for the same as other days. */
-    LocalTime windowWeekendStart() { return pairOrNull(WINDOW_WE_START, WINDOW_WE_END)[0]; }
+    /** The first period's Saturday and Sunday hours, or null for the same as other days. */
+    LocalTime windowWeekendStart() { return windowPeriods().get(0).weekendStart; }
 
-    LocalTime windowWeekendEnd() { return pairOrNull(WINDOW_WE_START, WINDOW_WE_END)[1]; }
+    LocalTime windowWeekendEnd() { return windowPeriods().get(0).weekendEnd; }
 
     void setWindowWeekend(LocalTime start, LocalTime end) {
-        putPair(WINDOW_WE_START, WINDOW_WE_END, start, end);
+        setWindowPeriodWeekend(0, start, end);
     }
 
     private LocalTime optTime(String key) {
@@ -652,13 +665,101 @@ final class FamilyStore {
         return freeApps().contains(pkg) ? ACCESS_FREE_TIME : ACCESS_PIN;
     }
 
-    LocalTime windowStart() { return time(WINDOW_START, R.string.family_window_start); }
+    LocalTime windowStart() { return windowPeriods().get(0).start; }
 
-    LocalTime windowEnd() { return time(WINDOW_END, R.string.family_window_end); }
+    LocalTime windowEnd() { return windowPeriods().get(0).end; }
 
     void setWindow(LocalTime start, LocalTime end) {
-        prefs.edit().putString(WINDOW_START, start.toString()).putString(WINDOW_END, end.toString()).apply();
+        setWindowPeriod(0, start, end);
+    }
+
+    /** Every period, migrating the original single start/end and weekend pair when no list has been saved yet. */
+    List<WindowHours> windowPeriods() {
+        List<WindowHours> out = new ArrayList<>();
+        String saved = prefs.getString(WINDOW_PERIODS, null);
+        if (saved != null) {
+            try {
+                org.json.JSONArray a = new org.json.JSONArray(saved);
+                for (int i = 0; i < Math.min(a.length(), MAX_WINDOW_PERIODS); i++) {
+                    org.json.JSONObject o = a.getJSONObject(i);
+                    LocalTime ws = null, we = null;
+                    org.json.JSONObject weekend = o.optJSONObject("weekend");
+                    if (weekend != null) {
+                        ws = LocalTime.parse(weekend.getString("start"));
+                        we = LocalTime.parse(weekend.getString("end"));
+                    }
+                    out.add(new WindowHours(LocalTime.parse(o.getString("start")), LocalTime.parse(o.getString("end")), ws, we));
+                }
+            } catch (Exception ignored) {
+                out.clear();
+            }
+        }
+        if (out.isEmpty()) {
+            LocalTime[] weekend = pairOrNull(WINDOW_WE_START, WINDOW_WE_END);
+            out.add(new WindowHours(time(WINDOW_START, R.string.family_window_start),
+                    time(WINDOW_END, R.string.family_window_end), weekend[0], weekend[1]));
+        }
+        return out;
+    }
+
+    /** Saves the list, and mirrors its first period into the original fields for an older launcher or server. */
+    void setWindowPeriods(List<WindowHours> periods) {
+        List<WindowHours> clean = new ArrayList<>();
+        for (WindowHours p : periods) {
+            if (clean.size() == MAX_WINDOW_PERIODS) break;
+            if (p != null && p.start != null && p.end != null
+                    && (p.weekendStart == null) == (p.weekendEnd == null)) clean.add(p);
+        }
+        if (clean.isEmpty()) clean.add(new WindowHours(LocalTime.MIDNIGHT, LocalTime.MIDNIGHT, null, null));
+        org.json.JSONArray a = new org.json.JSONArray();
+        for (WindowHours p : clean) {
+            try {
+                org.json.JSONObject o = new org.json.JSONObject().put("start", p.start.toString()).put("end", p.end.toString());
+                if (p.weekendStart != null) {
+                    o.put("weekend", new org.json.JSONObject().put("start", p.weekendStart.toString()).put("end", p.weekendEnd.toString()));
+                }
+                a.put(o);
+            } catch (org.json.JSONException ignored) {
+            }
+        }
+        WindowHours first = clean.get(0);
+        SharedPreferences.Editor e = prefs.edit().putString(WINDOW_PERIODS, a.toString())
+                .putString(WINDOW_START, first.start.toString()).putString(WINDOW_END, first.end.toString());
+        if (first.weekendStart == null) e.remove(WINDOW_WE_START).remove(WINDOW_WE_END);
+        else e.putString(WINDOW_WE_START, first.weekendStart.toString()).putString(WINDOW_WE_END, first.weekendEnd.toString());
+        e.apply();
         FamilyCompanion.localChange(ctx);
+    }
+
+    void setWindowPeriod(int index, LocalTime start, LocalTime end) {
+        List<WindowHours> periods = windowPeriods();
+        if (index < 0 || index >= periods.size()) return;
+        WindowHours old = periods.get(index);
+        periods.set(index, new WindowHours(start, end, old.weekendStart, old.weekendEnd));
+        setWindowPeriods(periods);
+    }
+
+    void setWindowPeriodWeekend(int index, LocalTime start, LocalTime end) {
+        List<WindowHours> periods = windowPeriods();
+        if (index < 0 || index >= periods.size()) return;
+        WindowHours old = periods.get(index);
+        periods.set(index, new WindowHours(old.start, old.end, start, end));
+        setWindowPeriods(periods);
+    }
+
+    void addWindowPeriod(LocalTime start, LocalTime end) {
+        List<WindowHours> periods = windowPeriods();
+        if (periods.size() >= MAX_WINDOW_PERIODS) return;
+        periods.add(new WindowHours(start, end, null, null));
+        setWindowPeriods(periods);
+    }
+
+    void removeWindowPeriod(int index) {
+        List<WindowHours> periods = windowPeriods();
+        if (index < 0 || index >= periods.size()) return;
+        if (periods.size() == 1) periods.set(0, new WindowHours(LocalTime.MIDNIGHT, LocalTime.MIDNIGHT, null, null));
+        else periods.remove(index);
+        setWindowPeriods(periods);
     }
 
     Set<DayOfWeek> windowDays() {
@@ -704,9 +805,15 @@ final class FamilyStore {
         FamilyCompanion.localChange(ctx);
     }
 
-    FamilyPolicy.Window window() {
-        return new FamilyPolicy.Window(windowStart(), windowEnd(), zone(), windowDays(), windowOn(), windowSkip())
-                .withAlt(optTime(WINDOW_WE_START), optTime(WINDOW_WE_END), FamilyPolicy.WEEKEND_DAYS);
+    FamilyPolicy.Window window() { return windows().get(0); }
+
+    List<FamilyPolicy.Window> windows() {
+        List<FamilyPolicy.Window> out = new ArrayList<>();
+        for (WindowHours p : windowPeriods()) {
+            out.add(new FamilyPolicy.Window(p.start, p.end, zone(), windowDays(), windowOn(), windowSkip())
+                    .withAlt(p.weekendStart, p.weekendEnd, FamilyPolicy.WEEKEND_DAYS));
+        }
+        return out;
     }
 
     /** Minutes before the window's end at which a warning shows, largest first. */

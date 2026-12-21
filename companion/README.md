@@ -88,6 +88,13 @@ in its status (`profile`), each profile's minutes used today (`used_by`, with `_
 each "app" line in the activity log with the child's name; the weekly summary lists screen time by child. The
 `profile` command (`/api/command`, value a child's id or `""`) sets who is watching from the companion app.
 
+## Free time periods
+
+The Rules tab and the TV's Parent area hold up to six free-time periods, each with its own optional Saturday and
+Sunday hours. They share the Free time switch and the one-day skip. In the settings document, `window_periods` is the
+list; the original `window_start`, `window_end` and `window_weekend` fields mirror its first period so an older
+launcher still works. An older launcher cannot erase a multiple-period list when it syncs its settings.
+
 ## Updates for the TV
 
 The companion app can offer the TV a new launcher build, so updates need no computer by the TV.
