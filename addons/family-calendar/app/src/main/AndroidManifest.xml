@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <!-- The only permission: your calendars' iCal links, and the Add calendar page a phone opens on your home
+         network while its QR screen is open. No account, no telemetry, no background service. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:allowBackup="false"
+        android:banner="@drawable/banner"
+        android:icon="@drawable/icon"
+        android:label="@string/app_name"
+        android:supportsRtl="false"
+        android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+
+        <activity
+            android:name=".CalendarsActivity"
+            android:exported="true"
+            android:screenOrientation="landscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+            <!-- Clean Your TV module card (docs/modules.md). -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="com.gathin.tvhome.category.DOCK_CARD" />
+            </intent-filter>
+            <meta-data android:name="com.gathin.tvhome.card" android:resource="@xml/module_card" />
+        </activity>
+
+        <!-- Add calendar: the QR code and, while it is open, the phone's page (AddServer). -->
+        <activity
+            android:name=".AddActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <!-- The Up next rows for the launcher's calendar_panel. Read-only; only when/title/color go out, and only
+             while Up next on Home is on here. content://family.calendar.next/upcoming -->
+        <provider
+            android:name=".NextProvider"
+            android:authorities="family.calendar.next"
+            android:exported="true" />
+
+        <!-- How the launcher finds the provider (CalendarNext, like GameDay's com.gathin.tvhome.games). -->
+        <meta-data android:name="com.gathin.tvhome.calendar" android:value="family.calendar.next" />
+    </application>
+</manifest>

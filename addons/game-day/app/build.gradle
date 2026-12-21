@@ -3,11 +3,11 @@ plugins {
 }
 
 android {
-    namespace 'io.github.justinnewman.gameday'
+    namespace 'family.calendar'
     compileSdk 34
 
     defaultConfig {
-        applicationId 'io.github.justinnewman.gameday'
+        applicationId 'family.calendar'
         minSdk 26
         targetSdk 34
         versionCode 1

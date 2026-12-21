@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The TV banner: a calendar page over dusk mountains. Drawn for this add-on. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp" android:height="180dp"
+    android:viewportWidth="320" android:viewportHeight="180">
+    <path android:fillColor="#FF16222F" android:pathData="M0,0h320v180h-320z" />
+    <path android:fillColor="#FF7A4A3A" android:pathData="M0,70h320v40h-320z" />
+    <path android:fillColor="#FF1D2B39" android:pathData="M0,95L40,70L75,88L120,58L165,86L205,64L250,90L290,72L320,84V180H0z" />
+    <path android:fillColor="#FF101A24" android:pathData="M0,150L30,138L60,148L95,132L140,150L185,136L230,152L270,140L320,150V180H0z" />
+    <path android:fillColor="#FFF3F5F8" android:pathData="M118,40h84a8,8 0,0 1,8 8v84a8,8 0,0 1,-8 8h-84a8,8 0,0 1,-8 -8v-84a8,8 0,0 1,8 -8z" />
+    <path android:fillColor="#FF7CC8EE" android:pathData="M118,40h84a8,8 0,0 1,8 8v18h-100v-18a8,8 0,0 1,8 -8z" />
+    <path android:fillColor="#FFF2B872" android:pathData="M128,80h22v18h-22z" />
+    <path android:fillColor="#FF9BD8A0" android:pathData="M160,80h22v18h-22z" />
+    <path android:fillColor="#FFC2A3E8" android:pathData="M128,106h22v18h-22z" />
+    <path android:fillColor="#FFD5DCE4" android:pathData="M160,106h22v18h-22z" />
+</vector>

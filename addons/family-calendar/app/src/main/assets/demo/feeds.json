@@ -1,0 +1,32 @@
+{
+  "title": "The Family Calendar",
+  "calendars": [
+    {
+      "name": "Family",
+      "color": "#F2B872",
+      "url": "asset:demo/family.ics"
+    },
+    {
+      "name": "School",
+      "color": "#7CC8EE",
+      "url": "asset:demo/school.ics"
+    },
+    {
+      "name": "Activities",
+      "color": "#9BD8A0",
+      "url": "asset:demo/activities.ics"
+    },
+    {
+      "name": "Church",
+      "color": "#C2A3E8",
+      "url": "asset:demo/church.ics",
+      "legend": false
+    },
+    {
+      "name": "Holidays",
+      "color": "#C9D1DA",
+      "url": "asset:demo/holidays.ics",
+      "holidays": true
+    }
+  ]
+}
