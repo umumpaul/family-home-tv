@@ -28,6 +28,7 @@ public final class CalendarsActivity extends Activity {
     private List<Feeds.Calendar> calendars;
     private int options = -1;          // index of the calendar whose choices are open, or -1 for the list
     private boolean confirmRemove;
+    private boolean syncing;
     private String focused = "";       // the row text to keep focus on across re-renders
 
     @Override
@@ -114,7 +115,32 @@ public final class CalendarsActivity extends Activity {
             notifyHome();
             render();
         });
+        row(getString(R.string.sync_now), this::syncNow);
         note.setText(R.string.calendars_note);
+    }
+
+    /** Fetches every enabled calendar ignoring the 15-minute throttle, then tells Home to re-read Up next. */
+    private void syncNow() {
+        if (syncing) return;
+        syncing = true;
+        note.setText(R.string.syncing_note);
+        android.app.Application app = getApplication();
+        new Thread(() -> {
+            boolean result;
+            try {
+                result = Feeds.load(app).refresh(app, true);
+            } catch (Exception e) {
+                result = false;
+            }
+            final boolean ok = result;
+            runOnUiThread(() -> {
+                syncing = false;
+                notifyHome();
+                if (!isFinishing() && options < 0) {
+                    note.setText(ok ? R.string.sync_done_note : R.string.sync_failed_note);
+                }
+            });
+        }, "calendar-sync").start();
     }
 
     private void renderOptions(Feeds.Calendar c) {

@@ -165,4 +165,8 @@
     <string name="back_to_calendars">Back to calendars</string>
     <string name="calendar_options_note">Off keeps the link and colour but shows and fetches nothing. Remove takes it off this TV only; the calendar in Google is untouched.</string>
     <string name="calendar_save_failed">Could not save. Try again.</string>
+    <string name="sync_now">Sync calendars now</string>
+    <string name="syncing_note">Fetching every calendar now…</string>
+    <string name="sync_done_note">Synced just now — Up next on Home updates immediately. Calendars also refresh on their own every 15 minutes when Home asks.</string>
+    <string name="sync_failed_note">One calendar couldn\'t be reached — kept its last copy. Check the internet connection or the calendar\'s link; other calendars synced.</string>
 </resources>
