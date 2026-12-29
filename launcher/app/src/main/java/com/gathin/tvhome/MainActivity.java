@@ -2954,11 +2954,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             LinearLayout.LayoutParams whenLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
             whenLp.setMarginEnd(Math.round(10 * density));
+            when.setShadowLayer(5, 0, 1.5f, 0xCC000000);
             line.addView(when, whenLp);
             TextView title = new TextView(this);
             title.setText(row.title);
             title.setTextColor(0xFFFFFFFF);
             title.setTextSize(15);
+            title.setShadowLayer(5, 0, 1.5f, 0xCC000000);
             title.setSingleLine(true);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
             title.setMaxWidth(Math.round(560 * density));

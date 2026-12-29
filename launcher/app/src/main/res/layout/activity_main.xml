@@ -124,6 +124,10 @@
             android:layout_height="wrap_content"
             android:text="@string/up_next_kicker"
             android:textColor="#B3FFFFFF"
+            android:shadowColor="#CC000000"
+            android:shadowDx="0"
+            android:shadowDy="1.5"
+            android:shadowRadius="5"
             android:textSize="12sp"
             android:fontFamily="@string/font_medium"
             android:letterSpacing="0.22" />
