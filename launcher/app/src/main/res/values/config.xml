@@ -496,7 +496,7 @@
          (the Family Calendar add-on: family.calendar; contract in docs/modules.md). Empty = off: nothing is read or
          watched. The launcher only reads what the add-on publishes and never goes online. A theme can set
          "calendar_panel". -->
-    <string name="calendar_panel" translatable="false"></string>
+    <string name="calendar_panel" translatable="false">family.calendar</string>
 
     <!-- Time-of-day backdrop behind everything: a dark gradient that follows the clock, with a warm
          horizon glow around sunrise and sunset. 0 keeps the plain background (the default); 1 to 100
